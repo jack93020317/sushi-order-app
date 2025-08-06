@@ -1,27 +1,27 @@
+require('dotenv').config(); // 載入 .env 設定
+
 const express = require('express');
 const path = require('path');
 const mysql = require('mysql2');
 const cors = require('cors');
 const fs = require('fs');
+
 const app = express();
-const port = 5000;
+const port = process.env.PORT || 5000; // Railway 自動指定 PORT
 
-// ✅ 設定允許跨來源（跨裝置）訪問，若想限制來源可以指定 origin
-app.use(cors({
-  origin: '*', // 或寫死：'http://192.168.1.108:3000'
-}));
-
+app.use(cors({ origin: '*' }));
 app.use(express.json());
 
-// ✅ 提供 React build 的靜態檔案
+// 提供 React build 的靜態檔案（本地測試使用）
 app.use(express.static(path.join(__dirname, 'client', 'build')));
 
-// ✅ MySQL 連線設定（依照你電腦的 MySQL 帳號密碼修改）
+// MySQL 連線設定
 const db = mysql.createConnection({
-  host: 'localhost',
-  user: 'root',
-  password: 'Jjack930203',
-  database: 'order_system',
+  host: process.env.MYSQLHOST,
+  port: process.env.MYSQLPORT,
+  user: process.env.MYSQLUSER,
+  password: process.env.MYSQLPASSWORD,
+  database: process.env.MYSQLDATABASE,
 });
 
 db.connect((err) => {
@@ -32,15 +32,13 @@ db.connect((err) => {
   console.log('✅ MySQL connected');
 });
 
-// ✅ 提交訂單 API
+// 提交訂單 API
 app.post('/api/order', (req, res) => {
   const { customer, items, total } = req.body;
-
   if (!customer || !Array.isArray(items) || typeof total !== 'number') {
     return res.status(400).json({ error: '請提供完整訂單資料' });
   }
 
-  // 只取出 name 與 quantity 存入資料庫
   const simplifiedItems = items.map(({ name, quantity }) => ({ name, quantity }));
   const sql = 'INSERT INTO orders (customer, items, total) VALUES (?, ?, ?)';
   db.query(sql, [customer, JSON.stringify(simplifiedItems), total], (err, result) => {
@@ -52,7 +50,7 @@ app.post('/api/order', (req, res) => {
   });
 });
 
-// ✅ 取得所有訂單 API
+// 取得所有訂單 API
 app.get('/api/orders', (req, res) => {
   db.query('SELECT * FROM orders ORDER BY created_at DESC', (err, results) => {
     if (err) {
@@ -63,7 +61,7 @@ app.get('/api/orders', (req, res) => {
   });
 });
 
-// ✅ fallback route for React SPA
+// React SPA fallback（若有前端）
 app.get('*', (req, res) => {
   const indexPath = path.join(__dirname, 'client', 'build', 'index.html');
   if (fs.existsSync(indexPath)) {
@@ -73,7 +71,6 @@ app.get('*', (req, res) => {
   }
 });
 
-// ✅ 啟動伺服器
 app.listen(port, () => {
-  console.log(`✅ Server running at http://localhost:${port}`);
+  console.log(`✅ Server running on http://localhost:${port}`);
 });
